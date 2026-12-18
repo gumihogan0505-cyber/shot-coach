@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shot coach</title>
+<meta name="claude:search" content="A phone photography coach. It shows a camera viewfinder with composition guides, a level and one live tip at a time about light and steadiness, then scores each photo and says what to fix. It can also check a photo the person picks. Dark plum camera screen with a sunset scene. Also known as a photo guide, camera assistant or photo checker.">
+<style>
+:root{color-scheme:dark;--bg:#24122b;--panel:#35203d;--ink:#fff4ec;--dim:#d3bccb;--hot:#ff7a62;--ok:#93e6b4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,.btn{font:inherit;color:var(--ink);background:var(--panel);border:0;border-radius:24px;min-height:48px;padding:10px 18px;cursor:pointer}
+button:focus-visible,input:focus-visible+.btn{outline:3px solid var(--ok);outline-offset:2px}
+.main{background:var(--hot);color:#2a0f14;font-weight:700}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#stage{position:relative;flex:1;overflow:hidden;background:#140918;min-height:0}
+#stage>svg,#video,#grid{position:absolute;inset:0;width:100%;height:100%}
+#video{object-fit:cover}#video.flip{transform:scaleX(-1)}
+#grid{pointer-events:none}#grid *{fill:none;stroke:#fff;stroke-opacity:.6;vector-effect:non-scaling-stroke}
+#level{position:absolute;left:50%;top:50%;width:150px;height:3px;margin:-1.5px -75px;background:var(--hot);border-radius:2px}
+#level.ok{background:var(--ok)}
+#tip{position:absolute;left:16px;right:16px;top:16px;margin:auto;max-width:440px;padding:12px 16px;border-radius:16px;background:#24122be8;font-size:18px;font-weight:650;text-align:center}
+#tip.ok{background:var(--ok);color:#0f2c1c}
+#intro{position:absolute;left:0;right:0;bottom:0;padding:70px 20px 18px;background:linear-gradient(#24122b00,#24122b 45%)}
+#intro>*{max-width:520px;margin-inline:auto}
+h1{font-size:34px;line-height:1.05;margin:0 auto 8px}#intro p{margin:0 auto 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 140px;text-align:center}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#err{color:#ffc3b5}
+</style>
+<main id="stage">
+<svg id="scene" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#8d4a86"/><stop offset=".6" stop-color="#ffb08a"/></linearGradient></defs>
+<path fill="url(#s)" d="M0 0h400v600H0z"/><circle cx="268" cy="200" r="38" fill="#ffe9c9"/>
+<path fill="#c76b83" d="M0 255q70-60 130-18t110-12 160 10v365H0z"/><path fill="#7c3d6b" d="M0 310q110-50 210-8t190-22v320H0z"/>
+<path fill="#4b2450" d="M0 395q140-45 400-8v213H0z"/>
+<path fill="#2b1233" d="M104 420q-4-85 29-92 35 5 32 92z"/><circle cx="134" cy="303" r="20" fill="#2b1233"/><path d="M151 292a20 20 0 0 1 0 22M158 342q9 26 7 78" fill="none" stroke="#ffd0a8" stroke-width="3"/>
+</svg>
+<video id="video" playsinline muted autoplay hidden></video>
+<svg id="grid" viewBox="0 0 300 400" preserveAspectRatio="none" aria-hidden="true"></svg>
+<div id="level" hidden></div>
+<div id="tip" role="status">Place your subject on a grid line</div>
+<section id="intro"><h1>Shot coach</h1><p id="lead">Live tips on light, level and steadiness while you shoot.</p><p id="err" role="alert" hidden></p>
+<div class="row"><button class="main" id="start">Start camera</button><span><input type="file" id="file" accept="image/*"><label class="btn" id="pick" for="file" style="display:block">Check a photo</label></span></div></section>
+</main>
+<style>
+#bar{padding:10px 16px 16px;display:grid;gap:10px;background:var(--bg)}
+#modes{display:flex;justify-content:center;gap:6px}#modes button{background:none;color:var(--dim);padding:8px 14px}
+#modes [aria-pressed=true]{background:var(--panel);color:var(--ink);font-weight:700}
+#ctl{display:grid;grid-template-columns:1fr 76px 1fr;align-items:center;justify-items:center}
+#shoot{width:72px;height:72px;border-radius:50%;background:var(--ink);border:5px solid var(--bg);box-shadow:0 0 0 3px var(--ink);padding:0}
+#shoot.ok{background:var(--ok)}
+</style>
+<nav id="bar"><div id="modes" aria-label="Photo type"></div>
+<div id="ctl" hidden><button id="close">Close</button><button id="shoot" aria-label="Take photo"></button><button id="flip">Flip</button></div></nav>
+<style>
+#result{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:16px}
+#result>div{max-width:560px;margin:auto}
+#shot{display:block;max-width:100%;max-height:44vh;margin:0 auto 14px;border-radius:12px}
+#sum{display:flex;gap:16px;align-items:center}#score{flex:none;font-size:56px;font-weight:800;line-height:1}
+#sum p{margin:0;font-size:18px;font-weight:650}
+dl{margin:14px 0}dl div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #54385e}dd{margin:0;text-align:right;color:var(--hot)}dd.ok{color:var(--ok)}
+.note{color:var(--dim);font-size:14px}
+</style>
+<section id="result" hidden><div><canvas id="shot" role="img" aria-label="Your photo"></canvas>
+<div id="sum"><span id="score"></span><p id="fix"></p></div><dl id="checks"></dl>
+<div class="row"><button class="main" id="again">Try another</button><button id="save">Save photo</button></div>
+<p class="note">The score checks light, sharpness and level. It can't judge your idea or the moment. Photos stay on your device.</p></div></section>
+<script>
+{
+const $=i=>document.getElementById(i), framed=self!==top;
+let mode='Portrait',stream=null,facing='environment',timer=0,roll=null,flat=false,shake=0,cand='',count=0,shown='',wanted=false;
+const guides={
+ Portrait:'<ellipse cx="150" cy="135" rx="46" ry="58"/>',
+ Food:'<ellipse cx="150" cy="200" rx="105" ry="105"/>',
+ Scene:''};
+const gridLines='<path d="M100 0v400M200 0v400M0 133.3h300M0 266.7h300"/>';
+const good={Portrait:'Looks good. Focus on the eyes and shoot',Food:'Looks good. Fill the circle and shoot',Scene:'Looks good. Put the horizon on a grid line'};
+function setMode(m){mode=m;$('grid').innerHTML=gridLines+guides[m];
+ $('modes').innerHTML=Object.keys(guides).map(k=>`<button aria-pressed="${k===m}">${k}</button>`).join('');shown=''}
+$('modes').onclick=e=>{if(e.target.tagName==='BUTTON')setMode(e.target.textContent)};
+
+// Measures brightness, clipping, contrast, backlight and edge sharpness from RGBA pixels.
+function analyse({data,width:w,height:h}){
+ const n=w*h,g=new Float32Array(n);let s=0,s2=0,hi=0,lo=0,c=0,cn=0,e=0,en=0;
+ for(let i=0;i<n;i++){const p=i*4,v=g[i]=.299*data[p]+.587*data[p+1]+.114*data[p+2];s+=v;s2+=v*v;if(v>248)hi++;if(v<12)lo++;
+  const x=(i%w)/w,y=(i/w|0)/h;if(x>.3&&x<.7&&y>.25&&y<.8){c+=v;cn++}else if(x<.15||x>.85||y<.15){e+=v;en++}}
+ let l=0,l2=0,m=0;
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,v=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];l+=v;l2+=v*v;m++}
+ const mean=s/n;return{mean,contrast:Math.sqrt(Math.max(0,s2/n-mean*mean)),hi:hi/n,lo:lo/n,centre:c/cn,edge:e/en,sharp:l2/m-(l/m)**2}}
+const isBack=a=>a.edge-a.centre>55&&a.centre<100;
+function liveTip(a){
+ if(a.mean<55)return'Too dark. Move toward a light';
+ if(isBack(a))return'Light is behind your subject. Turn around';
+ if(a.mean>205||a.hi>.2)return'Too bright. Find some shade';
+ if(shake>25)return'Hold still. Tuck your elbows in';
+ if(roll!==null&&!flat&&Math.abs(roll)>3)return roll>0?'Tilt the phone a little left':'Tilt the phone a little right';
+ if(a.contrast<20)return'Flat light. Try light from the side';
+ return''}
+function review(a,tilt){
+ const light=a.mean<55?['Too dark',30,'Add light: move near a window or a lamp.']:isBack(a)?['Backlit',25,'Put the light in front of your subject, not behind.']:a.mean>205?['Too bright',30,'Lower the exposure before you shoot.']:['Good',0];
+ const r=[['Light',...light],
+ ['Bright areas',...(a.hi>.08?['Losing detail',15,'Tap the bright area and slide exposure down.']:['Good',0])],
+ ['Contrast',...(a.contrast<20?['Flat',15,'Try light from the side for more depth.']:['Good',0])],
+ ['Sharpness',...(a.sharp<25?['Soft',25,'Wipe the lens, tap to focus and hold still.']:['Good',0])]];
+ if(tilt!==null)r.push(['Level',...(Math.abs(tilt)>3?[Math.abs(tilt).toFixed(0)+'° off',10,'Line up the centre bar until it turns green.']:['Good',0])]);
+ const worst=[...r].sort((x,y)=>y[2]-x[2])[0];
+ return{rows:r,score:Math.max(5,100-r.reduce((t,x)=>t+x[2],0)),fix:worst[2]?worst[3]:'Clean shot. Now try a different angle.'}}
+function pixels(src,w,h,max){const k=max/Math.max(w,h),c=document.createElement('canvas');c.width=Math.max(8,w*k|0);c.height=Math.max(8,h*k|0);
+ const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,c.width,c.height);return x.getImageData(0,0,c.width,c.height)}
+
+function motion(e){const g=e.accelerationIncludingGravity,r=e.rotationRate;
+ if(g&&g.x!==null){flat=Math.abs(g.z)>8;const t=Math.atan2(-g.x,g.y)*180/Math.PI,d=t-90*Math.round(t/90);roll=roll===null||Math.abs(d-roll)>40?d:roll*.8+d*.2}
+ if(r&&r.alpha!==null)shake=shake*.85+Math.hypot(r.alpha,r.beta,r.gamma)*.15}
+function tick(){const v=$('video');if(!v.videoWidth)return;
+ const t=liveTip(analyse(pixels(v,v.videoWidth,v.videoHeight,96)));
+ // A tip must hold for three checks so the text doesn't flicker.
+ if(t===cand)count++;else{cand=t;count=1}
+ const text=t||good[mode];
+ if(count>=3&&text!==shown){shown=text;$('tip').textContent=text;$('tip').className=$('shoot').className=t?'':'ok'}
+ const L=$('level');L.hidden=roll===null||flat;if(!L.hidden){L.style.transform=`rotate(${-roll}deg)`;L.className=Math.abs(roll)<=3?'ok':''}}
+function stop(){clearInterval(timer);stream?.getTracks().forEach(t=>t.stop());stream=null}
+function home(msg){wanted=false;stop();for(const i of['video','ctl','level'])$(i).hidden=true;$('scene').style.display='';$('intro').hidden=false;
+ $('tip').className='';$('tip').textContent='Place your subject on a grid line';$('err').hidden=!msg;$('err').textContent=msg||''}
+async function open(){
+ stop();wanted=true;
+ if(!navigator.mediaDevices?.getUserMedia)return home('The live camera needs a secure https:// address. You can still check a photo.');
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}}});
+  if(!wanted)return s.getTracks().forEach(t=>t.stop());
+  stream=s;const v=$('video');v.srcObject=s;v.className=facing==='user'?'flip':'';v.hidden=false;await v.play();
+  $('intro').hidden=true;$('scene').style.display='none';$('ctl').hidden=false;shown='';cand='';count=0;$('tip').className='';$('tip').textContent='Checking the light…';timer=setInterval(tick,200)
+ }catch(e){home(e.name==='NotAllowedError'?'Camera access is off. Allow it in your browser settings, then try again.':e.name==='NotFoundError'?'No camera found on this device.':'The camera could not start. Close other camera apps and try again.')}}
+$('start').onclick=()=>{const D=self.DeviceMotionEvent;
+ if(D?.requestPermission)D.requestPermission().then(p=>p==='granted'&&addEventListener('devicemotion',motion)).catch(()=>{});else if(D)addEventListener('devicemotion',motion);
+ open()};
+$('close').onclick=()=>home();
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';open()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else if(wanted&&$('result').hidden)open()});
+
+function show(src,sx,sy,sw,sh,tilt,live,mirror){
+ const k=live?1:Math.min(1,2000/Math.max(sw,sh)),c=$('shot');c.width=sw*k|0;c.height=sh*k|0;const x=c.getContext('2d');
+ if(mirror){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);
+ const r=review(analyse(pixels(c,c.width,c.height,480)),tilt);
+ $('score').textContent=r.score;$('fix').textContent=r.fix;
+ $('checks').innerHTML=r.rows.map(([n,v,p])=>`<div><dt>${n}</dt><dd class="${p?'':'ok'}">${v}</dd></div>`).join('');
+ $('save').hidden=!live;$('result').hidden=false;$('result').scrollTop=0;$('again').focus({preventScroll:true})}
+$('shoot').onclick=()=>{const v=$('video'),W=v.videoWidth,H=v.videoHeight;if(!W)return;
+ // Crop to exactly what the viewfinder shows.
+ const a=$('stage').clientWidth/$('stage').clientHeight,w=Math.min(W,H*a),h=Math.min(H,W/a);
+ show(v,(W-w)/2,(H-h)/2,w,h,roll===null||flat?null:roll,true,facing==='user');stop()};
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),i=new Image();i.src=u;
+ try{await i.decode();show(i,0,0,i.naturalWidth,i.naturalHeight,null,false)}catch{$('err').hidden=false;$('err').textContent='That photo could not be opened. Try a JPEG or PNG.'}URL.revokeObjectURL(u)};
+$('again').onclick=()=>{$('result').hidden=true;if(wanted)open()};
+$('save').onclick=()=>$('shot').toBlob(async b=>{const f=new File([b],'shot-'+Date.now()+'.jpg',{type:'image/jpeg'});
+ if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)},'image/jpeg',.93);
+if(framed){$('start').hidden=true;$('pick').classList.add('main');$('pick').textContent='Take or choose a photo';$('lead').textContent='Take a photo and see what to fix. Live tips need the hosted version.'}
+setMode(mode);
+}
+</script></body></html>
